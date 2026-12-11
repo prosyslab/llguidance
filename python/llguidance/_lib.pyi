@@ -407,6 +407,19 @@ class LLMatcher:
         Check how many of the tokens in the list can be committed in the current state.
         """
 
+    def compute_sequence_masks(self, token_ids: List[TokenId]) -> List[bytes]:
+        """Consume tokens from the current state and return next-token byte masks.
+
+        Row i describes allowed tokens after consuming token_ids[i], with
+        0 for banned and 200 for allowed. Advances the matcher permanently.
+        Empty input returns [] without changing state. Releases the GIL.
+        On consumption or mask-computation failure, returns the rows computed
+        before the failure. If token i cannot be consumed, returns rows 0..i-1.
+        The matcher is not reset or rolled back; inspect is_error()/get_error()
+        for failure details. An already failed matcher returns [].
+        Tokens are processed literally, without skipping special tokens or padding.
+        """
+
     def compute_bitmask(self) -> bytes:
         """
         Compute the token mask, with one bit per tokenizer word, for the next parsing step.

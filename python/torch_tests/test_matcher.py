@@ -800,3 +800,47 @@ def test_multi_eos_wrapper_override() -> None:
     tok2 = LLTokenizer(wrapper, eos_token=[256, 257])  # type: ignore[arg-type]
     assert tok2.eos_token == 256
     assert tok2.eos_tokens == [256, 257]
+
+
+def test_compute_sequence_masks() -> None:
+    grammar = 'start: "abc"'
+    replay = matcher(grammar)
+    reference = matcher(grammar)
+    tokens = tokenizer().tokenize_str("abc") + [tokenizer().eos_token]
+    expected = []
+    for token in tokens:
+        assert reference.consume_token(token)
+        expected.append(reference.compute_logit_bias())
+    rows = replay.compute_sequence_masks(tokens)
+    assert rows == expected
+    assert all(isinstance(row, bytes) and set(row) <= {0, 200} for row in rows)
+    assert replay.compute_logit_bias() == reference.compute_logit_bias()
+
+
+def test_compute_sequence_masks_prefix_and_chunks() -> None:
+    grammar = 'start: "abcd"'
+    replay = matcher(grammar)
+    reference = matcher(grammar)
+    tokens = tokenizer().tokenize_str("abcd")
+    assert replay.consume_token(tokens[0])
+    assert reference.consume_token(tokens[0])
+    before = replay.compute_logit_bias()
+    assert replay.compute_sequence_masks([]) == []
+    assert replay.compute_logit_bias() == before
+    rows = replay.compute_sequence_masks(tokens[1:2])
+    rows += replay.compute_sequence_masks(tokens[2:])
+    assert rows == reference.compute_sequence_masks(tokens[1:])
+
+
+@pytest.mark.parametrize("text", ["x", "ax", "abx"])
+def test_compute_sequence_masks_failure(text: str) -> None:
+    replay = matcher('start: "abc"')
+    reference = matcher('start: "abc"')
+    expected = []
+    for token in tokenizer().tokenize_str(text[:-1]):
+        assert reference.consume_token(token)
+        expected.append(reference.compute_logit_bias())
+    assert replay.compute_sequence_masks(tokenizer().tokenize_str(text)) == expected
+    assert replay.is_error()
+    assert replay.get_error()
+    assert replay.compute_sequence_masks(tokenizer().tokenize_str("a")) == []

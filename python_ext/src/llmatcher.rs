@@ -522,6 +522,31 @@ impl LLMatcher {
         })
     }
 
+    fn compute_sequence_masks(
+        &mut self,
+        token_ids: Vec<TokenId>,
+        py: Python<'_>,
+    ) -> Vec<Py<pyo3::types::PyBytes>> {
+        let rows = py.detach(|| {
+            let mut rows = Vec::with_capacity(token_ids.len());
+            for token in token_ids {
+                if !self.consume_token_inner(token) {
+                    break;
+                }
+                let Ok(mask) = self.inner.compute_mask_or_eos() else {
+                    break;
+                };
+                let mut row = vec![0u8; mask.len()];
+                mask.iter_set_entries(|i| row[i] = 200);
+                rows.push(row);
+            }
+            rows
+        });
+        rows.into_iter()
+            .map(|row| pyo3::types::PyBytes::new(py, &row).unbind())
+            .collect()
+    }
+
     fn consume_token(&mut self, sampled_token: TokenId) -> bool {
         self.consume_token_inner(sampled_token)
     }
