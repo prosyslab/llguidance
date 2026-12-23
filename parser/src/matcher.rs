@@ -206,6 +206,14 @@ impl Matcher {
         self.with_inner(|inner| Ok(inner.parser.is_accepting()))
     }
 
+    pub fn lexeme_types(&mut self) -> Result<(Vec<usize>, Vec<usize>)> {
+        self.with_inner(|inner| inner.parser.parser.grammar().lexer_spec().lexeme_types())
+    }
+
+    pub fn lexeme_state(&mut self) -> Result<(Vec<usize>, Vec<usize>)> {
+        self.with_inner(|inner| inner.parser.parser.lexeme_state())
+    }
+
     pub fn is_stopped(&self) -> bool {
         if self.is_cancelled() {
             return true;

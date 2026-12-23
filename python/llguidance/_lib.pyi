@@ -350,6 +350,22 @@ class LLMatcher:
         Check if the matcher is in an accepting state (can be terminated and the grammar is satisfied).
         """
 
+    def get_lexeme_types(self) -> Tuple[List[int], List[int]]:
+        """Return (static IDs, dynamic IDs) for the compiled Lark grammar.
+
+        A static lexeme matches exactly one string. A dynamic lexeme matches
+        multiple strings. IDs are local to this grammar and its copies.
+        Skips and extra lexer patterns are excluded.
+        """
+
+    def get_lexeme_state(self) -> Tuple[List[int], List[int]]:
+        """Return (next IDs, continuable IDs) without consuming input.
+
+        The first list describes terminals that can start if the current
+        lexeme ends here. The second describes pending terminals that can
+        consume another byte. Both use the IDs from get_lexeme_types().
+        """
+
     def is_stopped(self) -> bool:
         """
         Check if the matcher is stopped, and will not accept any more tokens, except for the EOS token.

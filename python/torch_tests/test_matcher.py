@@ -844,3 +844,51 @@ def test_compute_sequence_masks_failure(text: str) -> None:
     assert replay.is_error()
     assert replay.get_error()
     assert replay.compute_sequence_masks(tokenizer().tokenize_str("a")) == []
+
+
+def test_lexeme_types() -> None:
+    m = matcher("""
+        start: FIXED | CHOICE | NUMBER | "π"
+        FIXED: /then/
+        CHOICE: "object" | "object?"
+        NUMBER: /[0-9]+/
+        %ignore / +/
+    """)
+    static, dynamic = m.get_lexeme_types()
+    assert len(static) == len(dynamic) == 2
+    assert set(static).isdisjoint(dynamic)
+    initial, continuing = m.get_lexeme_state()
+    assert set(initial) == set(static + dynamic)
+    assert not continuing
+    for prefix, expected in [("th", static), ("object", dynamic), ("12", dynamic)]:
+        copy = m.deep_copy()
+        assert copy.consume_tokens(tokenizer().tokenize_str(prefix))
+        new, continuing = copy.get_lexeme_state()
+        assert not new
+        assert len(continuing) == 1 and continuing[0] in expected
+
+
+def test_lexeme_state_preserves_pending_identifier() -> None:
+    m = matcher('start: /[a-z]+/ ":"\n%ignore / +/')
+    static, dynamic = m.get_lexeme_types()
+    assert m.get_lexeme_state() == (dynamic, [])
+    assert m.consume_token(ord("x"))
+    before = m.compute_logit_bias()
+    assert m.get_lexeme_state() == (static, dynamic)
+    assert m.compute_logit_bias() == before
+    assert m.consume_tokens(tokenizer().tokenize_str("yz "))
+    assert m.get_lexeme_state() == (static, [])
+    assert m.consume_token(ord(":"))
+    assert m.get_lexeme_state() == ([], [])
+    assert m.is_accepting()
+
+
+def test_lexeme_state_excludes_completed_alternative() -> None:
+    m = matcher('start: /[ap]/ "x" | "ab" "!"')
+    static, _ = m.get_lexeme_types()
+    assert m.consume_token(ord("a"))
+    new, continuing = m.get_lexeme_state()
+    assert len(new) == len(continuing) == 1
+    assert continuing[0] in static
+    assert m.consume_tokens(tokenizer().tokenize_str("b!"))
+    assert m.is_accepting()

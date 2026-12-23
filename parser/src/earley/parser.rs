@@ -3121,6 +3121,39 @@ impl Parser {
         self.with_shared(|state| state.is_accepting())
     }
 
+    /// Query a possible lexeme boundary without committing it to the parse.
+    pub(crate) fn lexeme_state(&mut self) -> Result<(Vec<usize>, Vec<usize>)> {
+        self.with_shared(|s| {
+            ensure!(
+                !s.lexer().dfa.has_int_ranges(),
+                "integer ranges are not supported by lexeme steering"
+            );
+            let visible = |spec: &LexerSpec, set: &LexemeSet| {
+                set.iter()
+                    .filter_map(|idx| {
+                        let lex = spec.lexeme_spec(idx);
+                        (!lex.is_skip && !lex.is_extra).then_some(idx.as_usize())
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let continuing = if s.has_pending_lexeme_bytes() {
+                let id = s.lexer_state().lexer_state;
+                let set = s.lexer_mut().dfa.continuable(id);
+                visible(s.lexer_spec(), &set)
+            } else {
+                vec![]
+            };
+            let next = s.run_speculative("lexeme_state", |s| {
+                if !s.flush_lexer() {
+                    return vec![];
+                }
+                let id = s.lexer_state().lexer_state;
+                visible(s.lexer_spec(), s.lexer().possible_lexemes(id))
+            });
+            Ok((next, continuing))
+        })
+    }
+
     pub fn currently_forced_bytes(&self) -> &[u8] {
         &self.state.bytes[self.state.byte_to_token_idx.len()..]
     }

@@ -283,6 +283,25 @@ impl RegexVec {
         &self.state_descs[state.as_usize()]
     }
 
+    /// Only include residual languages that can consume at least one more byte.
+    /// A completed terminal may still be present alongside a longer alternative.
+    pub(crate) fn continuable(&mut self, state: StateID) -> LexemeSet {
+        let mut result = LexemeSet::new(self.rx_list.len());
+        for (idx, e) in iter_state(&self.rx_sets, state) {
+            let e = ExprRef::new(e);
+            if e != ExprRef::EMPTY_STRING
+                && (!self.exprs.is_nullable(e)
+                    || (0..=u8::MAX).any(|b| {
+                        let d = self.deriv.derivative(&mut self.exprs, e, b);
+                        self.relevance.is_non_empty(&mut self.exprs, d)
+                    }))
+            {
+                result.add(idx);
+            }
+        }
+        result
+    }
+
     pub fn possible_lookahead_len(&mut self, state: StateID) -> usize {
         let desc = &mut self.state_descs[state.as_usize()];
         if let Some(len) = desc.possible_lookahead_len {

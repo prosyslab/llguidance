@@ -459,6 +459,16 @@ impl LLMatcher {
         self.inner.is_accepting().unwrap_or(false)
     }
 
+    /// Return (static IDs, dynamic IDs) for this grammar, excluding skips.
+    fn get_lexeme_types(&mut self) -> Result<(Vec<usize>, Vec<usize>)> {
+        self.inner.lexeme_types()
+    }
+
+    /// Return (next IDs, continuable IDs) for the current prefix, excluding skips.
+    fn get_lexeme_state(&mut self) -> Result<(Vec<usize>, Vec<usize>)> {
+        self.inner.lexeme_state()
+    }
+
     fn is_stopped(&self) -> bool {
         self.inner.is_stopped()
     }

@@ -251,6 +251,46 @@ impl LexerSpec {
         self.lexeme_set(|_| true)
     }
 
+    /// Return singleton and multiple-string terminal IDs. Equivalent terminals
+    /// share a compiled regex ID, so deduplication preserves this partition.
+    pub(crate) fn lexeme_types(&self) -> Result<(Vec<usize>, Vec<usize>)> {
+        ensure!(
+            self.int_ranges.is_none() && self.special_token_rx.is_none() && !self.has_stop,
+            "lexeme steering requires ordinary Lark terminals"
+        );
+        let (mut single, mut multiple) = (vec![], vec![]);
+        for lex in &self.lexemes {
+            if lex.is_skip || lex.is_extra {
+                continue;
+            }
+            let mut rx = self.regex_builder.to_regex(lex.compiled_rx);
+            if rx.always_empty() {
+                continue;
+            }
+            // derivre prunes dead suffix languages. Two live byte edges, or
+            // acceptance and a live edge, prove there are two different words.
+            let mut state = rx.initial_state();
+            let singleton = loop {
+                let mut edges = (0..=u8::MAX)
+                    .map(|b| rx.transition(state, b))
+                    .filter(|s| !s.is_dead());
+                let Some(next) = edges.next() else {
+                    break true;
+                };
+                if edges.next().is_some() || rx.is_accepting(state) {
+                    break false;
+                }
+                state = next;
+            };
+            if singleton {
+                single.push(lex.idx.as_usize());
+            } else {
+                multiple.push(lex.idx.as_usize());
+            }
+        }
+        Ok((single, multiple))
+    }
+
     pub fn lazy_lexemes(&self) -> LexemeSet {
         self.lexeme_set(|lex| lex.lazy)
     }
